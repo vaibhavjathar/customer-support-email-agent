@@ -69,3 +69,12 @@ def test_no_evidence_requires_approval(client):
     approved = client.post(url + "/review", json=body, headers=headers)
     assert approved.json()["result"]["generated_response"] == "Reviewed"
     assert client.post(url + "/review", json=body, headers=headers).status_code == 409
+
+
+def test_access_and_counts(client, monkeypatch):
+    monkeypatch.setenv("ORCHESTRATOR_API_KEY", "sample")
+    assert client.post("/api/v1/jobs", json=MAIL).status_code == 401
+    client.headers.update({"X-API-Key": "sample"})
+    assert client.post("/api/v1/jobs", json=MAIL).status_code == 202
+    assert client.get("/api/v1/ops/queue").status_code == 403
+    assert client.get("/api/v1/ops/queue", headers={"X-Review-Token": "test-only"}).json() == {"queued": 1}

@@ -4,7 +4,7 @@ import json
 import time
 from uuid import uuid4
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from src.db.database import SessionLocal
@@ -50,8 +50,11 @@ class Jobs:
                  EmailJob.available_at <= now)
         with self.sessions.begin() as db:
             if job_id is None:
-                job_id = db.scalar(select(EmailJob.id).where(*ready)
-                                   .order_by(EmailJob.created_at).limit(1))
+                query = select(EmailJob.id).where(*ready).order_by(
+                    EmailJob.created_at, EmailJob.id).limit(1)
+                if db.get_bind().dialect.name == "postgresql":
+                    query = query.with_for_update(skip_locked=True)
+                job_id = db.scalar(query)
             if not job_id:
                 return False
             claim = db.execute(update(EmailJob).where(EmailJob.id == job_id, *ready)
@@ -124,3 +127,8 @@ class Jobs:
             record.requires_human_review = False
             record.generated_response = result["generated_response"]
             return True
+
+    def counts(self):
+        with self.sessions() as db:
+            return dict(db.execute(select(EmailJob.status, func.count())
+                                   .group_by(EmailJob.status)).all())

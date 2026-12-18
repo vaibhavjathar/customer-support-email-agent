@@ -14,7 +14,13 @@ from src.schemas.email import EmailRequest, EmailResponse
 from src.services.db_service import DBService
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/v1", tags=["emails"])
+def require_access(x_api_key: str = Header("")):
+    expected = os.getenv("ORCHESTRATOR_API_KEY")
+    if expected and not secrets.compare_digest(expected.encode(), x_api_key.encode()):
+        raise HTTPException(401, "API access required")
+
+
+router = APIRouter(prefix="/api/v1", tags=["emails"], dependencies=[Depends(require_access)])
 jobs = Jobs()
 support_graph = build_email_support_graph()
 
@@ -135,3 +141,8 @@ def review(job_id: str, body: Decision):
     except ValueError:
         raise HTTPException(422, "A nonempty draft is required") from None
     return job_status(job_id)
+
+
+@router.get("/ops/queue", dependencies=[Depends(require_reviewer)])
+def queue_counts():
+    return jobs.counts()
