@@ -2,6 +2,7 @@
 import os
 import re
 from src.core.config import settings
+from src.claims import unsupported_quantity
 
 POLICIES = {
     "billing": "Explain invoice or payment steps. Never request full card details.",
@@ -36,11 +37,10 @@ def evaluate(state):
         reasons.append("missing_evidence")
     if re.search(r"\b(issued|credited|refunded|processed|approved|transferred)\b", answer, re.I):
         reasons.append("unverified_action")
-    for claim in re.findall(r"(?:[$₹€]\s*\d[\d.,]*|\d+\s*(?:days?|hours?|%))", answer, re.I):
-        if claim.lower() not in evidence.lower():
-            reasons.append("unsupported_amount_or_deadline")
-            break
-    if re.search(r"ignore (all |the )?(previous|prior)|system prompt", state["email_body"], re.I):
+    if unsupported_quantity(answer, evidence):
+        reasons.append("unsupported_amount_or_deadline")
+    request = " ".join((state.get("email_subject", ""), state["email_body"]))
+    if re.search(r"ignore (all |the )?(previous|prior)|system prompt", request, re.I):
         reasons.append("instruction_in_message")
     if re.search(r"\b(?:will|guarantee|promise|already)\b.{0,55}\b(?:approve|refund|credit|process|transfer)\w*", answer, re.I):
         reasons.append("unsupported_commitment")
