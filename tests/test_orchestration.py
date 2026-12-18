@@ -206,3 +206,11 @@ def test_trace_price(monkeypatch):
                           usage_metadata={"input_tokens": 10, "output_tokens": 20})
     ops.Usage().on_llm_end(SimpleNamespace(generations=[[SimpleNamespace(message=msg)]]))
     span.set_attribute.assert_any_call("estimated_usd", 0.00005)
+
+
+def test_login_routes_to_account_articles(client):
+    index = knowledge_retriever.knowledge_index()
+    index.documents = [dict(id="acc", category="account", title="Password Reset", content="Steps")]
+    LLMService.classify_email.return_value = "technical"
+    response = client.post("/api/v1/process-email", json=dict(MAIL, email_body="Reset my password"))
+    assert response.json()["source_ids"] == ["acc"]

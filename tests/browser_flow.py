@@ -13,4 +13,7 @@ with sync_playwright() as api:
     page.click("#create")
     page.click("#reject")
     expect(page.locator("#status")).to_have_text("Rejected")
+    page.select_option("#scenario", label="Technical")
+    page.click("#create")
+    expect(page.locator("#detail")).to_contain_text("Password Reset")
     browser.close()
