@@ -43,6 +43,9 @@ class EmailResponse(BaseModel):
     confidence_score: Optional[float] = None
     email_classification: Optional[str] = None
     requires_human_review: bool = False
+    specialist: Optional[str] = None
+    selected_model: Optional[str] = None
+    review_reasons: Optional[list[str]] = None
     source_ids: Optional[list[str]] = None
     retrieved_knowledge: Optional[list[str]] = None
     suggested_actions: Optional[list[str]] = None

@@ -126,3 +126,20 @@ def test_checkpoint_resume(client, monkeypatch, tmp_path):
         assert not snap.next and snap.values["generated_response"] == "Checked"
         assert "finalize" in snap.values["processing_steps"]
     LLMService.generate_response.assert_called_once()
+
+
+@pytest.mark.parametrize("answer,reason", [
+    ("Refund approved", "unverified_action"), ("Wait 99 days", "unsupported_amount_or_deadline"),
+    ("We credited $123", "unverified_action"), ("Within 14 days", None),
+])
+def test_draft_policy(client, answer, reason, monkeypatch):
+    monkeypatch.setenv("COMPLEX_MODEL", "test-large")
+    LLMService.classify_email.return_value = "refund"
+    LLMService.generate_response.return_value = answer
+    result = client.post("/api/v1/process-email", json=MAIL).json()
+    assert result["specialist"] == "refund"
+    assert result["selected_model"] == "test-large"
+    if reason:
+        assert result["requires_human_review"] and reason in result["review_reasons"]
+    else:
+        assert not result["review_reasons"]

@@ -13,6 +13,7 @@ Business Flow:
 """
 from langgraph.graph import StateGraph, START, END
 
+from src.graph.experts import POLICIES, evaluate, route, specialist
 from src.schemas.agent_state import AgentState
 from src.nodes import (
     classify_email_node,
@@ -41,6 +42,12 @@ def build_email_support_graph(saver=None):
     workflow.add_node("classify_email", classify_email_node)
     workflow.add_node("analyze_sentiment", analyze_sentiment_node)
     workflow.add_node("retrieve_knowledge", retrieve_knowledge_node)
+    workflow.add_node("dispatch", lambda state: {"processing_steps": ["dispatch"]})
+    for name in POLICIES:
+        workflow.add_node(name + "_expert", specialist(name))
+        workflow.add_edge(name + "_expert", "generate_response")
+    workflow.add_conditional_edges("dispatch", route, {k: k + "_expert" for k in POLICIES})
+    workflow.add_node("evaluate", evaluate)
     workflow.add_node("generate_response", generate_response_node)
     workflow.add_node("assess_priority", assess_priority_node)
     workflow.add_node("human_review", human_review_node)
@@ -50,8 +57,9 @@ def build_email_support_graph(saver=None):
     workflow.add_edge(START, "classify_email")
     workflow.add_edge(START, "analyze_sentiment")
     workflow.add_edge("classify_email", "retrieve_knowledge")
-    workflow.add_edge(["retrieve_knowledge", "analyze_sentiment"], "generate_response")
-    workflow.add_edge("generate_response", "assess_priority")
+    workflow.add_edge(["retrieve_knowledge", "analyze_sentiment"], "dispatch")
+    workflow.add_edge("generate_response", "evaluate")
+    workflow.add_edge("evaluate", "assess_priority")
 
     # Conditional edge: route to human review or finalize based on requires_human_review
     workflow.add_conditional_edges(

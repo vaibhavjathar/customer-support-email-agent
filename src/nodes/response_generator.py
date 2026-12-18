@@ -16,6 +16,9 @@ def generate_response_node(state: AgentState) -> Dict[str, Any]:
     Returns: dict with updates only
     """
     llm_service = LLMService()
+    llm_service.draft_model = state.get("selected_model")
+    llm_service.specialist = state.get("specialist", "general")
+    llm_service.preferences = state.get("preferences", "")
 
     try:
         knowledge_context = state.get("knowledge_context", "")

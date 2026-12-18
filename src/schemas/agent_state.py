@@ -31,6 +31,10 @@ class AgentState(TypedDict):
     retrieved_knowledge: NotRequired[Annotated[list[str], _add_list]]
     previous_draft: NotRequired[str]
     knowledge_context: NotRequired[str]
+    preferences: NotRequired[str]
+    specialist: NotRequired[str]
+    selected_model: NotRequired[str]
+    review_reasons: NotRequired[list[str]]
     source_ids: NotRequired[list[str]]
     sentiment_data: NotRequired[dict]
 
