@@ -184,3 +184,31 @@ def import_email(raw: bytes = Body(media_type="message/rfc822", max_length=52428
     except (ValueError, IndexError, AttributeError, UnicodeError, LookupError):
         raise HTTPException(422, "Expected From, To and a plain text message") from None
     return {"id": enqueue(request, None, idempotency_key)}
+
+
+class Style(BaseModel):
+    style: Literal["brief", "detailed", "formal", "friendly"]
+
+
+@router.put("/preferences/{customer}", dependencies=[Depends(require_reviewer)])
+def set_preference(customer: str, body: Style):
+    return {"style": jobs.preference(customer, body.style)}
+
+
+@router.get("/preferences/{customer}", dependencies=[Depends(require_reviewer)])
+def get_preference(customer: str):
+    return {"style": jobs.preference(customer)}
+
+
+@router.post("/providers/{provider}/{record_id}", dependencies=[
+    Depends(require_integration), Depends(require_reviewer)])
+def fetch_record(provider: Literal["gmail", "outlook", "hubspot", "zendesk"], record_id: str):
+    from src.integrations import lookup
+    import httpx
+    try:
+        record = lookup(provider, record_id)
+        if provider in ("gmail", "outlook"):
+            return import_email(record, provider + ":" + record_id)
+        return record
+    except (ValueError, KeyError, httpx.HTTPError):
+        raise HTTPException(502, "Provider unavailable or not configured") from None

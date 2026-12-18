@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from src.db.database import SessionLocal
-from src.db.models import EmailJob, EmailRecord
+from src.db.models import EmailJob, EmailRecord, Preference
 from src.schemas.email import EmailResponse
 
 
@@ -61,7 +61,11 @@ class Jobs:
             if not claim.rowcount:
                 return False
             job = db.get(EmailJob, job_id)
-            payload, attempt = job.payload, job.attempts
+            payload, attempt = dict(job.payload), job.attempts
+            if payload.get("customer_id"):
+                profile = db.get(Preference, payload["customer_id"])
+                if profile:
+                    payload["preferences"] = profile.style
 
         owned = (EmailJob.id == job_id, EmailJob.owner == owner)
         try:
@@ -147,3 +151,11 @@ class Jobs:
                 if job.payload.get(field) != payload.get(field):
                     return None
             return job.result["generated_response"][:1500]
+
+    def preference(self, customer, style=None):
+        with self.sessions.begin() as db:
+            if style:
+                db.merge(Preference(customer=customer, style=style))
+                return style
+            row = db.get(Preference, customer)
+            return row.style if row else None

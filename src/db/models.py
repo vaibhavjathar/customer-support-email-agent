@@ -43,3 +43,9 @@ class EmailJob(Base):
     attempts = Column(Integer, nullable=False, default=0)
     result = Column(JSON)
     created_at = Column(DateTime, default=utc_now, nullable=False)
+
+
+class Preference(Base):
+    __tablename__ = "reply_preferences"
+    customer = Column(String, primary_key=True)
+    style = Column(String, nullable=False)

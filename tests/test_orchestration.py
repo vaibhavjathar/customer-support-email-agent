@@ -143,3 +143,40 @@ def test_draft_policy(client, answer, reason, monkeypatch):
         assert result["requires_human_review"] and reason in result["review_reasons"]
     else:
         assert not result["review_reasons"]
+
+
+@pytest.mark.parametrize("provider", ["gmail", "outlook", "hubspot", "zendesk"])
+def test_read_tools(client, monkeypatch, provider):
+    import base64
+    import httpx
+    from src import integrations
+    monkeypatch.setenv("ORCHESTRATOR_API_KEY", "sample")
+    monkeypatch.setenv(provider.upper() + "_ACCESS_TOKEN", "fixture")
+    monkeypatch.setenv("ZENDESK_SUBDOMAIN", "example")
+    raw = b"From: a@example.org\r\nTo: b@example.org\r\nSubject: Billing\r\n\r\nInvoice"
+    def respond(request):
+        assert request.headers["Authorization"] == "Bearer fixture"
+        assert request.method == "GET"
+        if provider == "outlook":
+            return httpx.Response(200, content=raw)
+        return httpx.Response(200, json={"raw": base64.urlsafe_b64encode(raw).decode(),
+                                       "properties": {"firstname": "Alex"}, "ticket": {"status": "open"}})
+    lookup = integrations.lookup
+    with httpx.Client(transport=httpx.MockTransport(respond)) as transport:
+        monkeypatch.setattr(integrations, "lookup", lambda name, key: lookup(name, key, transport))
+        client.headers.update({"X-API-Key": "sample", "X-Review-Token": "test-only"})
+        url = f"/api/v1/providers/{provider}/123"
+        result = client.post(url)
+        assert result.status_code == 200
+        field = {"hubspot": "firstname", "zendesk": "status"}.get(provider, "id")
+        assert result.json()[field]
+        assert client.post(url).json() == result.json()
+
+
+def test_style(client):
+    url = "/api/v1/preferences/customer1"
+    assert client.put(url, json={"style": "brief"}).status_code == 403
+    client.headers.update({"X-Review-Token": "test-only"})
+    assert client.put(url, json={"style": "brief"}).status_code == 200
+    assert client.get(url).json()["style"] == "brief"
+    assert client.put(url, json={"style": "injected instructions"}).status_code == 422
