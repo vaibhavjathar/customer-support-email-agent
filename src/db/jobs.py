@@ -5,7 +5,8 @@ import time
 from uuid import uuid4
 
 from sqlalchemy import func, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from src.db.database import SessionLocal
 from src.db.models import EmailJob, EmailRecord
@@ -25,16 +26,12 @@ class Jobs:
         raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
         digest = hashlib.sha256(raw).hexdigest()
         job_id = hashlib.sha256(key.encode()).hexdigest() if key else str(uuid4())
-        try:
-            with self.sessions.begin() as db:
-                db.add(EmailJob(id=job_id, fingerprint=digest, payload=payload))
-        except IntegrityError:
-            with self.sessions() as db:
-                existing = db.get(EmailJob, job_id)
-                if existing is None:
-                    raise
-                if existing.fingerprint != digest:
-                    raise KeyConflict from None
+        with self.sessions.begin() as db:
+            insert = postgres_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
+            statement = insert(EmailJob).values(id=job_id, fingerprint=digest, payload=payload)
+            db.execute(statement.on_conflict_do_nothing(index_elements=["id"]))
+            if db.get(EmailJob, job_id).fingerprint != digest:
+                raise KeyConflict
         return job_id
 
     def read(self, job_id):

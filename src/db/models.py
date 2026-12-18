@@ -1,9 +1,13 @@
 """SQLAlchemy models for the application."""
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import JSON, Float, Integer, Boolean, Column, DateTime, String, Text
 
 from src.db.database import Base
+
+
+def utc_now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class EmailRecord(Base):
@@ -18,7 +22,7 @@ class EmailRecord(Base):
     classification = Column(String, index=True)
     generated_response = Column(Text)
     requires_human_review = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_at = Column(DateTime, default=utc_now, index=True)
 
     def __repr__(self):
         return f"<EmailRecord(id={self.id}, from={self.email_from}, classification={self.classification})>"
@@ -38,4 +42,4 @@ class EmailJob(Base):
     available_at = Column(Float, nullable=False, default=0, index=True)
     attempts = Column(Integer, nullable=False, default=0)
     result = Column(JSON)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)

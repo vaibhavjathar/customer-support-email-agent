@@ -24,10 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements-api.txt pytest
@@ -39,5 +39,6 @@ jobs:
           docker build -f Dockerfile.orchestrator -t orchestrator-ci .
           docker run -d --name api -p 127.0.0.1:8000:8000 -e GROQ_API_KEY -e ORCHESTRATOR_API_KEY=ci_only orchestrator-ci
           trap 'docker logs api; docker stop api' EXIT
-          curl --fail --retry 8 --retry-connrefused --retry-delay 2 http://localhost:8000/health
+          curl --fail --retry 8 --retry-all-errors --max-time 5 --retry-delay 2 http://localhost:8000/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/v1/emails)" = 401
           curl --fail -H "X-API-Key: ci_only" http://localhost:8000/api/v1/emails

@@ -63,7 +63,7 @@ def build_email_support_graph():
         },
     )
 
-     # The durable review endpoint completes escalated drafts.
+    # The durable review endpoint completes escalated drafts.
     workflow.add_edge("human_review", END)
     workflow.add_edge("finalize", END)
 
