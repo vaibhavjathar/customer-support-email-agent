@@ -71,13 +71,15 @@ class Jobs:
             if attempt > 3:
                 raise RuntimeError("Lease expired after final attempt")
             state = graph.invoke(dict(payload))
+            if state.get("errors"):
+                state = {**state, "errors": ["Workflow step failed. Review required."]}
             response = EmailResponse.model_validate({
                 **state, "email_id": job_id,
                 "email_subject": "Re: " + payload["email_subject"],
                 "generated_response": state.get("generated_response") or "",
                 "requires_human_review": bool(state.get("requires_human_review")
                                               or state.get("errors")
-                                              or not state.get("generated_response")),
+                                              or not (state.get("generated_response") or "").strip()),
             })
         except Exception:
             with self.sessions.begin() as db:

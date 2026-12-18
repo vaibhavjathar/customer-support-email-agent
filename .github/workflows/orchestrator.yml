@@ -32,3 +32,12 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-api.txt pytest
       - run: python -m compileall -q src && python -m pytest -q tests/test_jobs.py tests/test_orchestration.py tests/test_parallel_jobs.py
+      - run: python -m src.queue_benchmark | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: Build and smoke test the unprivileged API image
+        run: |
+          docker build -f Dockerfile.orchestrator -t orchestrator-ci .
+          docker run -d --name api -p 127.0.0.1:8000:8000 -e GROQ_API_KEY -e ORCHESTRATOR_API_KEY=ci_only orchestrator-ci
+          trap 'docker logs api; docker stop api' EXIT
+          curl --fail --retry 8 --retry-connrefused --retry-delay 2 http://localhost:8000/health
+          curl --fail -H "X-API-Key: ci_only" http://localhost:8000/api/v1/emails

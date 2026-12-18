@@ -1,0 +1,7 @@
+**
+!src/
+!src/**/*.py
+!data/
+!data/knowledge/
+!data/knowledge/*.json
+!requirements-api.txt

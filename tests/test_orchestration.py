@@ -98,3 +98,14 @@ def test_import_and_history(client, monkeypatch):
     assert client.post(url, json=dict(MAIL, email_from="x@example.com")).status_code == 422
     assert client.post(url, json=MAIL).status_code == 200
     assert "Previous answer" in LLMService.generate_response.call_args.kwargs["body"]
+
+
+def test_hybrid_consensus():
+    index = KnowledgeService.__new__(KnowledgeService)
+    index.use_faiss = True
+    index.index = object()
+    first, common, last = ({"id": n} for n in range(3))
+    index._keyword_search = Mock(return_value=[first, common])
+    index.search_knowledge_base = Mock(return_value=[last, common])
+    assert index.hybrid_search(["payment", "payment"], "billing", limit=1) == [common]
+    index.search_knowledge_base.assert_called_once()
