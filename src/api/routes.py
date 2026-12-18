@@ -1,5 +1,10 @@
 """Email processing and durable job status."""
 import logging
+import os
+import secrets
+from typing import Literal
+
+from pydantic import BaseModel, Field
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
@@ -53,6 +58,8 @@ def process_email(job_id: str = Depends(enqueue)):
     item = job_status(job_id)
     if item["result"] is None:
         raise HTTPException(409, item)
+    if item["status"] == "rejected":
+        raise HTTPException(409, "Draft was rejected")
     return item["result"]
 
 
@@ -107,3 +114,24 @@ def list_emails(limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge
     except Exception as e:
         logger.error(f"Error retrieving emails: {str(e)}")
         raise HTTPException(status_code=500, detail="Error retrieving emails")
+
+
+class Decision(BaseModel):
+    decision: Literal["approve", "reject"]
+    edited_response: str | None = Field(None, max_length=20000)
+
+
+def require_reviewer(x_review_token: str = Header("")):
+    expected = os.getenv("REVIEW_TOKEN", "")
+    if not expected or not secrets.compare_digest(expected.encode(), x_review_token.encode()):
+        raise HTTPException(403, "Reviewer access required")
+
+
+@router.post("/jobs/{job_id}/review", dependencies=[Depends(require_reviewer)])
+def review(job_id: str, body: Decision):
+    try:
+        if not jobs.decide(job_id, body.decision, body.edited_response):
+            raise HTTPException(409, "No pending review")
+    except ValueError:
+        raise HTTPException(422, "A nonempty draft is required") from None
+    return job_status(job_id)

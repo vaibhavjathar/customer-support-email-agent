@@ -37,7 +37,9 @@ def assess_priority_node(state: AgentState) -> Dict[str, Any]:
         requires_review = priority_assessment.get("requires_human_review", False)
         confidence = state.get("confidence_score", 0.5)
 
-        if confidence < 0.5 or priority_assessment.get("priority_level") == "high":
+        if (confidence < 0.5 or priority_assessment.get("priority_level") == "high"
+                or state.get("errors") or not state.get("retrieved_knowledge")
+                or not state.get("generated_response")):
             requires_review = True
 
         logger.info(

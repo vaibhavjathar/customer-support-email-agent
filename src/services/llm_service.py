@@ -96,6 +96,8 @@ class LLMService:
             temperature=settings.temperature,
             max_tokens=settings.max_tokens,
             api_key=settings.groq_api_key,
+            timeout=settings.timeout_seconds,
+            max_retries=settings.max_retries,
         )
 
     def classify_email(self, subject: str, body: str) -> str:

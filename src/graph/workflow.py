@@ -8,10 +8,9 @@ Business Flow:
 5. Draft Response: generate_response_node
 6. Assess Priority: assess_priority_node
 7. Conditional Routing: human_review_node OR finalize_node
-8. Finalize: finalize_node
+8. Pause for review or finalize automatically
 9. Complete: END
 """
-import operator
 from langgraph.graph import StateGraph, START, END
 
 from src.schemas.agent_state import AgentState
@@ -49,9 +48,9 @@ def build_email_support_graph():
 
     # Define the workflow edges with START and END
     workflow.add_edge(START, "classify_email")
-    workflow.add_edge("classify_email", "analyze_sentiment")
-    workflow.add_edge("analyze_sentiment", "retrieve_knowledge")
-    workflow.add_edge("retrieve_knowledge", "generate_response")
+    workflow.add_edge(START, "analyze_sentiment")
+    workflow.add_edge("classify_email", "retrieve_knowledge")
+    workflow.add_edge(["retrieve_knowledge", "analyze_sentiment"], "generate_response")
     workflow.add_edge("generate_response", "assess_priority")
 
     # Conditional edge: route to human review or finalize based on requires_human_review
@@ -64,8 +63,8 @@ def build_email_support_graph():
         },
     )
 
-    # Both paths converge at finalize
-    workflow.add_edge("human_review", "finalize")
+     # The durable review endpoint completes escalated drafts.
+    workflow.add_edge("human_review", END)
     workflow.add_edge("finalize", END)
 
     # Compile the graph

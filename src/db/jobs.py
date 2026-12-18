@@ -95,3 +95,32 @@ class Jobs:
                     generated_response=response.generated_response,
                     requires_human_review=response.requires_human_review))
         return True
+
+    def decide(self, job_id, decision, edited=None):
+        """Complete a pending draft exactly once. Never send an email."""
+        with self.sessions.begin() as db:
+            status = "completed" if decision == "approve" else "rejected"
+            if decision not in {"approve", "reject"}:
+                raise ValueError("Invalid decision")
+            changed = db.execute(update(EmailJob).where(
+                EmailJob.id == job_id, EmailJob.status == "review"
+            ).values(status=status))
+            if not changed.rowcount:
+                return False
+            job = db.get(EmailJob, job_id)
+            result = dict(job.result)
+            if edited is not None and decision == "approve":
+                result["generated_response"] = edited.strip()
+            if decision == "approve" and not result["generated_response"].strip():
+                raise ValueError("Empty draft")
+            if decision == "reject":
+                result["generated_response"] = ""
+            result["requires_human_review"] = False
+            result["processing_steps"] = (result.get("processing_steps") or []) + [decision]
+            result["suggested_actions"] = ["Ready for delivery" if status == "completed"
+                                           else "Do not send"]
+            job.result = result
+            record = db.get(EmailRecord, job_id)
+            record.requires_human_review = False
+            record.generated_response = result["generated_response"]
+            return True

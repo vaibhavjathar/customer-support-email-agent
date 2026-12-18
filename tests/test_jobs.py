@@ -62,3 +62,17 @@ def test_expired_worker_cannot_overwrite(jobs):
     assert jobs.read(key)["status"] == "review"
     with jobs.sessions() as db:
         assert db.scalars(select(EmailRecord)).one().generated_response == "New"
+
+
+@pytest.mark.parametrize("decision,expected", [("approve", "completed"), ("reject", "rejected")])
+def test_review_once(jobs, decision, expected):
+    key = jobs.submit(MAIL)
+    graph = Mock()
+    graph.invoke.return_value = {"generated_response": "Draft", "requires_human_review": True}
+    jobs.run_one(graph)
+    assert jobs.read(key)["status"] == "review"
+    assert jobs.decide(key, decision, "Revised")
+    assert not jobs.decide(key, "approve")
+    assert jobs.read(key)["status"] == expected
+    if decision == "approve":
+        assert jobs.read(key)["result"]["generated_response"] == "Revised"
