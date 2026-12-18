@@ -4,7 +4,6 @@ from typing import Dict, Any
 
 from src.schemas.agent_state import AgentState
 from src.services.llm_service import LLMService
-from src.services.knowledge_service import KnowledgeService
 
 logger = logging.getLogger(__name__)
 
@@ -17,19 +16,9 @@ def generate_response_node(state: AgentState) -> Dict[str, Any]:
     Returns: dict with updates only
     """
     llm_service = LLMService()
-    knowledge_service = KnowledgeService()
 
     try:
-        # Get full knowledge context
-        knowledge_context = ""
-        if state.get("retrieved_knowledge"):
-            # Search again to get full articles for context
-            articles = knowledge_service.search_knowledge_base(
-                query=" ".join(state["retrieved_knowledge"][:3]),
-                category=state.get("email_classification"),
-            )
-            knowledge_context = knowledge_service.format_knowledge_context(articles)
-
+        knowledge_context = state.get("knowledge_context", "")
         # Generate response
         response = llm_service.generate_response(
             subject=state["email_subject"],

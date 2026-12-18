@@ -151,7 +151,7 @@ class KnowledgeService:
 
                 results = []
                 for idx in indices[0]:
-                    if idx < len(self.documents):
+                    if 0 <= idx < len(self.documents):
                         doc = self.documents[idx]
 
                         if category and doc["category"] != category:
@@ -167,7 +167,7 @@ class KnowledgeService:
                         if len(results) >= top_k:
                             break
 
-                logger.info(f"FAISS search for '{query}' returned {len(results)} results")
+                logger.info(f"FAISS search returned {len(results)} results")
                 return results
             else:
                 # Fall back to keyword search
@@ -181,12 +181,12 @@ class KnowledgeService:
                     }
                     for doc in docs
                 ]
-                logger.info(f"Keyword search for '{query}' returned {len(results)} results")
+                logger.info(f"Keyword search returned {len(results)} results")
                 return results
 
-        except Exception as e:
-            logger.error(f"Error searching knowledge base: {str(e)}")
-            return []
+        except Exception:
+            logger.warning("Vector search unavailable, falling back to keywords")
+            return self._keyword_search(query, category, top_k)
 
     def get_category_articles(self, category: str) -> list[dict]:
         """Get all articles for a specific category."""
@@ -211,3 +211,17 @@ class KnowledgeService:
             formatted += f"\n- {article['title']}\n  {article['content'][:250]}...\n"
 
         return formatted
+
+    def hybrid_search(self, queries, category, limit=4):
+        """Fuse ranked lists by document ID across query variants."""
+        scores, documents = {}, {}
+        for query in list(dict.fromkeys(q.strip() for q in queries if q.strip()))[:5]:
+            rankings = [self._keyword_search(query, category, limit)]
+            if self.use_faiss and self.index is not None:
+                rankings.append(self.search_knowledge_base(query, category, limit))
+            for ranking in rankings:
+                for rank, doc in enumerate(ranking, start=1):
+                    key = doc["id"]
+                    documents[key] = doc
+                    scores[key] = scores.get(key, 0) + 1 / (60 + rank)
+        return [documents[key] for key in sorted(scores, key=scores.get, reverse=True)[:limit]]

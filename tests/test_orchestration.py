@@ -1,0 +1,71 @@
+from unittest.mock import Mock
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from src.api import routes
+from src.db.database import Base
+from src.db.jobs import Jobs
+from src.services.knowledge_service import KnowledgeService
+from src.services.llm_service import LLMService
+from src.nodes import knowledge_retriever
+
+MAIL = dict(email_from="a@example.com", email_to="b@example.com",
+            email_subject="Payment", email_body="Refund?")
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path}/test.db")
+    Base.metadata.create_all(engine)
+    monkeypatch.setattr(routes, "jobs", Jobs(sessionmaker(engine)))
+    monkeypatch.setenv("REVIEW_TOKEN", "test-only")
+    monkeypatch.setattr(LLMService, "__init__", lambda self: None)
+    for name, answer in {
+        "classify_email": "billing", "analyze_sentiment": {},
+        "retrieve_knowledge_queries": ["refund", "refund"],
+        "generate_response": "Draft", "assess_priority": {"priority_level": "low"},
+    }.items():
+        monkeypatch.setattr(LLMService, name, Mock(return_value=answer))
+    index = KnowledgeService.__new__(KnowledgeService)
+    index.use_faiss = False
+    index.documents = [dict(id="42", title="Refund", content="Within 14 days", category="billing")]
+    monkeypatch.setattr(knowledge_retriever, "knowledge_index", lambda: index)
+    app = FastAPI()
+    app.include_router(routes.router)
+    with TestClient(app) as session:
+        yield session
+    engine.dispose()
+
+
+def test_grounding_and_replay(client):
+    headers = {"Idempotency-Key": "one"}
+    url = "/api/v1/process-email"
+    response = client.post(url, json=MAIL, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["source_ids"] == ["42"]
+    assert "Within 14 days" in LLMService.generate_response.call_args.kwargs["knowledge_context"]
+    assert "finalize" in response.json()["processing_steps"]
+    assert client.post(url, json=MAIL, headers=headers).json() == response.json()
+    LLMService.generate_response.assert_called_once()
+    assert client.post(url, json=dict(MAIL, email_body="other"), headers=headers).status_code == 409
+
+
+def test_no_evidence_requires_approval(client):
+    LLMService.retrieve_knowledge_queries.return_value = []
+    job = client.post("/api/v1/jobs", json=MAIL)
+    assert job.status_code == 202
+    url = "/api/v1/jobs/" + job.json()["id"]
+    assert routes.jobs.run_one(routes.support_graph)
+    item = client.get(url).json()
+    assert item["status"] == "review"
+    assert "finalize" not in item["result"]["processing_steps"]
+    body = {"decision": "approve", "edited_response": "Reviewed"}
+    assert client.post(url + "/review", json=body).status_code == 403
+    headers = {"X-Review-Token": "test-only"}
+    approved = client.post(url + "/review", json=body, headers=headers)
+    assert approved.json()["result"]["generated_response"] == "Reviewed"
+    assert client.post(url + "/review", json=body, headers=headers).status_code == 409
