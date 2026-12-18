@@ -109,3 +109,20 @@ def test_hybrid_consensus():
     index.search_knowledge_base = Mock(return_value=[last, common])
     assert index.hybrid_search(["payment", "payment"], "billing", limit=1) == [common]
     index.search_knowledge_base.assert_called_once()
+
+
+def test_checkpoint_resume(client, monkeypatch, tmp_path):
+    from src.graph.durable import session
+    monkeypatch.setenv("CHECKPOINT_URL", str(tmp_path / "checkpoints.db"))
+    LLMService.retrieve_knowledge_queries.return_value = []
+    key = client.post("/api/v1/jobs", json=MAIL).json()["id"]
+    assert routes.jobs.run_one(routes.support_graph)
+    config = {"configurable": {"thread_id": key}}
+    with session() as flow:
+        assert flow.get_state(config).next == ("human_review",)
+    assert routes.jobs.decide(key, "approve", "Checked")
+    with session() as flow:
+        snap = flow.get_state(config)
+        assert not snap.next and snap.values["generated_response"] == "Checked"
+        assert "finalize" in snap.values["processing_steps"]
+    LLMService.generate_response.assert_called_once()

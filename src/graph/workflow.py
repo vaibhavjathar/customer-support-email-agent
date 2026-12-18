@@ -25,7 +25,7 @@ from src.nodes import (
 )
 
 
-def build_email_support_graph():
+def build_email_support_graph(saver=None):
     """Build the email support processing workflow graph.
 
     Implements the business flow with proper state management:
@@ -64,11 +64,11 @@ def build_email_support_graph():
     )
 
     # The durable review endpoint completes escalated drafts.
-    workflow.add_edge("human_review", END)
+    workflow.add_edge("human_review", "finalize" if saver else END)
     workflow.add_edge("finalize", END)
 
     # Compile the graph
-    graph = workflow.compile()
+    graph = workflow.compile(checkpointer=saver, interrupt_before=["human_review"] if saver else None)
 
     return graph
 

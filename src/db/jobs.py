@@ -67,7 +67,8 @@ class Jobs:
         try:
             if attempt > 3:
                 raise RuntimeError("Lease expired after final attempt")
-            state = graph.invoke(dict(payload))
+            from src.graph.durable import execute
+            state = execute(graph, job_id, dict(payload))
             if state.get("errors"):
                 state = {**state, "errors": ["Workflow step failed. Review required."]}
             response = EmailResponse.model_validate({
@@ -115,6 +116,9 @@ class Jobs:
                 result["generated_response"] = edited.strip()
             if decision == "approve" and not result["generated_response"].strip():
                 raise ValueError("Empty draft")
+            if decision == "approve":
+                from src.graph.durable import resume
+                resume(job_id, result["generated_response"])
             if decision == "reject":
                 result["generated_response"] = ""
             result["requires_human_review"] = False
