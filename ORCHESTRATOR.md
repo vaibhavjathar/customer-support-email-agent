@@ -22,7 +22,7 @@ docker run -d --name support-api -p 127.0.0.1:8000:8000 \
 docker run -d --name support-worker -e GROQ_API_KEY -e DATABASE_URL support-api python -m src.worker
 ```
 
-The lean image uses keyword search. With optional FAISS dependencies, embeddings and a compatible prebuilt index, the service combines rankings by article ID. Restart workers after changing the index. Source IDs identify retrieved excerpts. They do not verify every claim.
+The lean image fuses keyword and character-trigram search. With optional FAISS dependencies, embeddings and a compatible prebuilt index, the service combines rankings by article ID. Restart workers after changing the index. Source IDs identify retrieved excerpts. They do not verify every claim.
 
 ## Process a request
 

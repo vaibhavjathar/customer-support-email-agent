@@ -39,6 +39,8 @@ class KnowledgeService:
             except Exception as e:
                 logger.warning(f"FAISS index not found or load failed, falling back to keyword search: {e}")
                 self.use_faiss = False
+                self.index = self.embeddings = None
+                self.documents = []
                 self._load_documents_from_json()
         else:
             logger.info("Using keyword search (FAISS not available)")
@@ -95,6 +97,13 @@ class KnowledgeService:
                 metadata = json.load(f)
                 self.documents = metadata.get("documents", [])
                 self.doc_ids = metadata.get("doc_ids", [])
+                if metadata.get("embedding_model") != "all-MiniLM-L6-v2":
+                    raise ValueError("Rebuild the index with the supported encoder")
+                if (self.index.ntotal != len(self.documents) or
+                        self.doc_ids != [doc["id"] for doc in self.documents]):
+                    raise ValueError("Document metadata and index are inconsistent")
+                self.embeddings = HuggingFaceEmbeddings(
+                    model_name="all-MiniLM-L6-v2", model_kwargs={"device": "cpu"})
 
             logger.info(f"✓ Loaded {len(self.documents)} documents from metadata")
         except Exception as e:
@@ -219,9 +228,38 @@ class KnowledgeService:
             rankings = [self._keyword_search(query, category, limit)]
             if self.use_faiss and self.index is not None:
                 rankings.append(self.search_knowledge_base(query, category, limit))
+            else:
+                rankings.append(self._sparse_rank(query, category, limit))
             for ranking in rankings:
                 for rank, doc in enumerate(ranking, start=1):
                     key = doc["id"]
                     documents[key] = doc
                     scores[key] = scores.get(key, 0) + 1 / (60 + rank)
         return [documents[key] for key in sorted(scores, key=scores.get, reverse=True)[:limit]]
+
+    def _sparse_rank(self, query, category, limit):
+        """Cosine similarity over character trigrams for small offline collections."""
+        import re
+        from collections import Counter
+
+        def vector(text):
+            tokens = re.findall(r"\w+", text.casefold())
+            return Counter(t[i:i+3] for token in tokens if len(token) >= 4
+                           for t in [" " + token + " "] for i in range(len(t)-2))
+
+        q = vector(query)
+        norm = sum(v*v for v in q.values())
+        if not norm:
+            return []
+        matches = []
+        for doc in self.documents:
+            if category and doc["category"] != category:
+                continue
+            v = vector(doc["title"] + " " + doc["content"])
+            dot = sum(n * v[k] for k, n in q.items())
+            if dot:
+                score = dot / (norm * sum(n*n for n in v.values())) ** 0.5
+                if score >= 0.12:
+                    matches.append((score, doc))
+        matches.sort(key=lambda pair: -pair[0])
+        return [doc for _, doc in matches[:limit]]

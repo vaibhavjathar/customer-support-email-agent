@@ -214,3 +214,32 @@ def test_login_routes_to_account_articles(client):
     LLMService.classify_email.return_value = "technical"
     response = client.post("/api/v1/process-email", json=dict(MAIL, email_body="Reset my password"))
     assert response.json()["source_ids"] == ["acc"]
+
+
+def test_offline_typo_search():
+    index = KnowledgeService.__new__(KnowledgeService)
+    index.documents = [dict(id="1", title="Password reset", category="account", content="Reset here")]
+    index.use_faiss = False
+    assert index.hybrid_search(["passwrod"], "account")[0]["id"] == "1"
+    assert not index.hybrid_search(["passwrod"], "billing")
+
+
+def test_faiss_encoder_initialization(tmp_path, monkeypatch):
+    import json
+    import sys
+    from src.services import knowledge_service as module
+    folder = tmp_path / "data" / "faiss_index"
+    folder.mkdir(parents=True)
+    (folder / "index.faiss").touch()
+    (folder / "metadata.json").write_text(json.dumps({
+        "documents": [{"id": "one"}], "doc_ids": ["one"], "embedding_model": "all-MiniLM-L6-v2"}))
+    fake = Mock()
+    fake.read_index.return_value.ntotal = 1
+    encoder = Mock()
+    monkeypatch.setitem(sys.modules, "faiss", fake)
+    monkeypatch.setattr(module, "__file__", str(tmp_path / "src" / "services" / "service.py"))
+    monkeypatch.setattr(module, "HAS_FAISS", True)
+    monkeypatch.setattr(module, "HuggingFaceEmbeddings", encoder, raising=False)
+    service = KnowledgeService()
+    assert service.use_faiss and service.embeddings is encoder.return_value
+    encoder.assert_called_once_with(model_name="all-MiniLM-L6-v2", model_kwargs={"device": "cpu"})
