@@ -37,8 +37,10 @@ def resume(key, draft):
         snap = flow.get_state(config)
         if not snap.values:
             raise ValueError("Missing checkpoint")
-        if not snap.next and snap.values.get("generated_response") == draft:
-            return
+        if not snap.next:
+            if snap.values.get("generated_response") == draft:
+                return
+            raise ValueError("Completed checkpoint does not match the decision")
         flow.update_state(config, {"generated_response": draft, "requires_human_review": False},
                           as_node="human_review")
         flow.invoke(None, config, durability="sync")

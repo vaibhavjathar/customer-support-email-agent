@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: support-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: support-api}
+  template:
+    metadata:
+      labels: {app: support-api}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: api
+          image: support-orchestrator:release
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          envFrom:
+            - secretRef: {name: support-api-config}
+          env:
+            - {name: ENVIRONMENT, value: production}
+          resources:
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {cpu: "2", memory: 2Gi}
+          ports:
+            - {containerPort: 8000}
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 5
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: support-worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: support-worker}
+  template:
+    metadata:
+      labels: {app: support-worker}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: worker
+          image: support-orchestrator:release
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          envFrom:
+            - secretRef: {name: support-worker-config}
+          env:
+            - {name: ENVIRONMENT, value: production}
+          resources:
+            requests: {cpu: 200m, memory: 384Mi}
+            limits: {cpu: "2", memory: 2Gi}
+          command: ["python", "-m", "src.worker"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: support-api
+spec:
+  selector: {app: support-api}
+  ports:
+    - {port: 80, targetPort: 8000}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: support-worker
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: support-worker}
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 65}

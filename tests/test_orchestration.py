@@ -193,3 +193,16 @@ def test_provider_breaker(monkeypatch):
         ops.callbacks()
     monkeypatch.setattr(ops, "monotonic", lambda: 131)
     assert ops.callbacks()
+
+
+def test_trace_price(monkeypatch):
+    from src import ops
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    span = Mock()
+    monkeypatch.setattr(ops.tracer, "start_as_current_span", lambda *a, **kw: nullcontext(span))
+    monkeypatch.setenv("MODEL_USD_PER_MILLION", '{"stub":[1,2]}')
+    msg = SimpleNamespace(response_metadata={"model_name": "stub"},
+                          usage_metadata={"input_tokens": 10, "output_tokens": 20})
+    ops.Usage().on_llm_end(SimpleNamespace(generations=[[SimpleNamespace(message=msg)]]))
+    span.set_attribute.assert_any_call("estimated_usd", 0.00005)

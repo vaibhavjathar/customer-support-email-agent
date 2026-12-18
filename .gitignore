@@ -87,3 +87,7 @@ data/*.csv
 !data/knowledge/*.json
 .keys
 secrets.json
+
+.demo/
+.venv/
+logs/
