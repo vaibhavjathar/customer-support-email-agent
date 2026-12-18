@@ -1,13 +1,15 @@
 # Customer Support Email Agent
 
-A **LangGraph-based Customer Support Email Agent** built with FastAPI, LangChain, and OpenAI. This agent intelligently processes incoming customer support emails, analyzes sentiment, retrieves relevant knowledge base articles, and generates context-aware, professional responses.
+**[Email orchestrator setup and operations](ORCHESTRATOR.md)** covers the API image, worker, database, review workflow, authentication, tests and limits. Use `requirements-api.txt` for this deployment. The sections below describe the original interactive project.
+
+A **LangGraph-based Customer Support Email Agent** built with FastAPI, LangChain, and Groq. This agent intelligently processes incoming customer support emails, analyzes sentiment, retrieves relevant knowledge base articles, and generates context-aware, professional responses.
 
 ## 🎯 Features
 
 - **Email Classification** - Automatically categorize emails (billing, technical, account, complaint, refund, etc.)
 - **Sentiment Analysis** - Detect customer sentiment and frustration levels
 - **Knowledge Base Integration** - Retrieve relevant FAQ and support articles
-- **Intelligent Response Generation** - Generate professional, empathetic responses using GPT-4
+- **Intelligent Response Generation** - Generate professional, empathetic responses using Groq
 - **Priority Assessment** - Determine urgency and escalation needs
 - **Extensible Workflow** - LangGraph-based workflow for easy customization
 
@@ -17,7 +19,7 @@ A **LangGraph-based Customer Support Email Agent** built with FastAPI, LangChain
 - **FastAPI** - Modern, fast API framework
 - **LangGraph** - Graph-based AI workflow orchestration
 - **LangChain** - LLM framework and utilities
-- **LangChain OpenAI** - OpenAI integration
+- **LangChain Groq** - Groq integration
 - **Pydantic** - Data validation and settings management
 - **Uvicorn** - ASGI server
 
@@ -61,7 +63,7 @@ customer-support-email-agent/
 
 ### Prerequisites
 - **Python 3.12+**
-- **OpenAI API Key** (from https://platform.openai.com)
+- **Groq API Key** (from https://console.groq.com)
 
 ### Installation
 
@@ -84,13 +86,13 @@ pip install -r requirements.txt
 
 4. **Configure environment variables:**
 ```bash
-# Edit .env and add your OpenAI API key
+# Edit .env and add your Groq API key
 nano .env  # or open with your preferred editor
 ```
 
 Update the following required variables:
 ```
-OPENAI_API_KEY=sk-your-key-here
+GROQ_API_KEY=your_key_here
 ```
 
 5. **Run the application:**
@@ -138,9 +140,9 @@ The agent follows this LangGraph workflow:
 All configuration is managed through environment variables in `.env`:
 
 ```ini
-# OpenAI Settings
-OPENAI_API_KEY=your_key_here
-OPENAI_MODEL=gpt-4-turbo-preview
+# Groq Settings
+GROQ_API_KEY=your_key_here
+GROQ_MODEL=llama-3.1-8b-instant
 TEMPERATURE=0.7
 MAX_TOKENS=2000
 
@@ -184,7 +186,7 @@ pytest test/ --cov=src --cov-report=html
 - **finalizer.py** - Output preparation
 
 ### `src/services/` - Business Logic
-- **llm_service.py** - OpenAI interactions
+- **llm_service.py** - Groq interactions
 - **email_service.py** - Email management
 - **knowledge_service.py** - Knowledge base management
 
@@ -207,7 +209,7 @@ pytest test/ --cov=src --cov-report=html
 See `requirements.txt` for full list. Key dependencies:
 - `langchain==0.1.9`
 - `langgraph==0.0.26`
-- `langchain-openai==0.0.8`
+- `langchain-groq`
 - `fastapi==0.104.1`
 - `pydantic==2.5.0`
 
@@ -262,4 +264,4 @@ For issues and questions:
 Built with:
 - [LangGraph](https://github.com/langchain-ai/langgraph)
 - [FastAPI](https://fastapi.tiangolo.com/)
-- [OpenAI API](https://openai.com/api/)
+- [Groq API](https://console.groq.com/docs)
