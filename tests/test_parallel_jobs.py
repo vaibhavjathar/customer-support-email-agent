@@ -31,3 +31,15 @@ def test_parallel_workers():
     assert sum(results) == 24
     assert all(jobs.read(key)["status"] == "completed" for key in ids)
     engine.dispose()
+
+
+@pytest.mark.skipif(not os.getenv("CI_BROKER"), reason="CI services required")
+def test_broker(monkeypatch):
+    from src.ops import hint, notify
+    monkeypatch.setenv("REDIS_URL", "redis://localhost")
+    monkeypatch.setenv("AMQP_URL", "amqp://guest:guest@localhost:5672/%2F")
+    key = str(uuid4())
+    notify(key)
+    notify(key)
+    assert hint() == key
+    assert hint() is None

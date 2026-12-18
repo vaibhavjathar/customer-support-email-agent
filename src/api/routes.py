@@ -12,6 +12,7 @@ from fastapi import Body, APIRouter, Depends, Header, HTTPException, Query
 
 from src.db.jobs import Jobs, KeyConflict
 from src.graph import build_email_support_graph
+from src.ops import notify
 from src.schemas.email import EmailRequest, EmailResponse
 from src.services.db_service import DBService
 
@@ -60,6 +61,7 @@ def enqueue(request: EmailRequest, previous_job: str | None = Header(None, max_l
 
 @router.post("/jobs", status_code=202)
 def submit_job(job_id: str = Depends(enqueue)):
+    notify(job_id)
     return {"id": job_id}
 
 
@@ -183,7 +185,7 @@ def import_email(raw: bytes = Body(media_type="message/rfc822", max_length=52428
                                email_body=body)
     except (ValueError, IndexError, AttributeError, UnicodeError, LookupError):
         raise HTTPException(422, "Expected From, To and a plain text message") from None
-    return {"id": enqueue(request, None, idempotency_key)}
+    return submit_job(enqueue(request, None, idempotency_key))
 
 
 class Style(BaseModel):

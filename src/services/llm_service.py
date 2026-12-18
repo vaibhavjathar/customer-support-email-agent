@@ -9,6 +9,7 @@ from langchain_groq import ChatGroq
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from src.core.config import settings
+from src.ops import callbacks
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +100,7 @@ class LLMService:
     def __init__(self):
         """Initialize the LLM service."""
         self.llm = ChatGroq(
-            model=settings.groq_model,
+            model=settings.groq_model, callbacks=callbacks(),
             temperature=settings.temperature,
             max_tokens=settings.max_tokens,
             api_key=settings.groq_api_key,
@@ -167,7 +168,7 @@ class LLMService:
         from src.graph.experts import POLICIES
         model = getattr(self, "draft_model", None)
         client = self.llm if not model or model == settings.groq_model else ChatGroq(
-            model=model, api_key=settings.groq_api_key, timeout=settings.timeout_seconds,
+            model=model, callbacks=callbacks(), api_key=settings.groq_api_key, timeout=settings.timeout_seconds,
             max_retries=settings.max_retries, max_tokens=settings.max_tokens,
             temperature=settings.temperature)
         response = client.invoke([SystemMessage(content=(

@@ -72,7 +72,13 @@ class Jobs:
             if attempt > 3:
                 raise RuntimeError("Lease expired after final attempt")
             from src.graph.durable import execute
-            state = execute(graph, job_id, dict(payload))
+            from src.ops import tracer
+            with tracer.start_as_current_span("email.process", record_exception=False,
+                                              set_status_on_exception=False) as span:
+                span.set_attribute("attempt", attempt)
+                state = execute(graph, job_id, dict(payload))
+                span.set_attribute("review", bool(state.get("requires_human_review")))
+                span.set_attribute("specialist", state.get("specialist") or "unknown")
             if state.get("errors"):
                 state = {**state, "errors": ["Workflow step failed. Review required."]}
             response = EmailResponse.model_validate({

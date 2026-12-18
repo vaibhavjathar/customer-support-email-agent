@@ -180,3 +180,16 @@ def test_style(client):
     assert client.put(url, json={"style": "brief"}).status_code == 200
     assert client.get(url).json()["style"] == "brief"
     assert client.put(url, json={"style": "injected instructions"}).status_code == 422
+
+
+def test_provider_breaker(monkeypatch):
+    from src import ops
+    monkeypatch.setattr(ops, "until", 0)
+    monkeypatch.setattr(ops, "failures", 0)
+    monkeypatch.setattr(ops, "monotonic", lambda: 100)
+    for _ in range(5):
+        ops.callbacks()[0].on_llm_error(RuntimeError())
+    with pytest.raises(RuntimeError):
+        ops.callbacks()
+    monkeypatch.setattr(ops, "monotonic", lambda: 131)
+    assert ops.callbacks()

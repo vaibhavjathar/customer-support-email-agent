@@ -9,6 +9,12 @@ permissions:
 jobs:
   offline:
     services:
+      rabbit:
+        image: rabbitmq:4-alpine
+        ports: ["5672:5672"]
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
       postgres:
         image: postgres:16
         env:
@@ -19,6 +25,7 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
+      CI_BROKER: "1"
       CI_POSTGRES_URL: postgresql+psycopg://postgres:ci_only@localhost/postgres
       GROQ_API_KEY: offline-test
     runs-on: ubuntu-latest
