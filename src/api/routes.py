@@ -53,6 +53,7 @@ def enqueue(request: EmailRequest, previous_job: str | None = Header(None, max_l
         if not previous:
             raise HTTPException(422, "No matching approved history")
         payload["previous_draft"] = previous
+        payload["parent_job"] = previous_job
     try:
         return jobs.submit(payload, idempotency_key)
     except KeyConflict:
@@ -158,7 +159,7 @@ def review(job_id: str, body: Decision):
         if not jobs.decide(job_id, body.decision, body.edited_response):
             raise HTTPException(409, "No pending review")
     except ValueError:
-        raise HTTPException(422, "A nonempty draft is required") from None
+        raise HTTPException(422, "Review requires a valid draft and matching checkpoint") from None
     return job_status(job_id)
 
 
@@ -214,3 +215,10 @@ def fetch_record(provider: Literal["gmail", "outlook", "hubspot", "zendesk"], re
         return record
     except (ValueError, KeyError, httpx.HTTPError):
         raise HTTPException(502, "Provider unavailable or not configured") from None
+
+
+@router.get("/ops/usage", dependencies=[Depends(require_reviewer)])
+def usage():
+    from src.ops import lock, totals
+    with lock:
+        return {model: row.copy() for model, row in totals.items()}

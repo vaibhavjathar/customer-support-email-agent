@@ -73,5 +73,6 @@ async def health_check():
     """Health check endpoint."""
     return {
         "status": "healthy",
+        "provider": "simulation" if os.getenv("DEMO_MODE") == "1" else os.getenv("AI_PROVIDER", "groq"),
         "environment": settings.environment,
     }

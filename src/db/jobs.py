@@ -156,7 +156,16 @@ class Jobs:
             for field in ("email_from", "email_to", "customer_id"):
                 if job.payload.get(field) != payload.get(field):
                     return None
-            return job.result["generated_response"][:1500]
+            history = [job.result["generated_response"][:900]]
+            while len(history) < 3 and job.payload.get("parent_job"):
+                job = db.get(EmailJob, job.payload["parent_job"])
+                if (not job or job.status != "completed" or
+                        (job.result.get("processing_steps") or [])[-1:] != ["approve"] or
+                        any(job.payload.get(k) != payload.get(k)
+                            for k in ("email_from", "email_to", "customer_id"))):
+                    break
+                history.append(job.result["generated_response"][:900])
+            return "\n---\n".join(reversed(history))
 
     def preference(self, customer, style=None):
         with self.sessions.begin() as db:

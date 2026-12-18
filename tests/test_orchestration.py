@@ -243,3 +243,36 @@ def test_faiss_encoder_initialization(tmp_path, monkeypatch):
     service = KnowledgeService()
     assert service.use_faiss and service.embeddings is encoder.return_value
     encoder.assert_called_once_with(model_name="all-MiniLM-L6-v2", model_kwargs={"device": "cpu"})
+
+
+def test_live_evaluation_rejects_missing_provider(monkeypatch):
+    from src.graph.experts import evaluate
+    from src.services import inference
+    monkeypatch.setenv("AI_PROVIDER", "mlx")
+    monkeypatch.setattr(inference, "complete", Mock(side_effect=TimeoutError()))
+    result = evaluate(dict(email_body="Hi", generated_response="We will process the refund",
+                           knowledge_context="Refunds require review"))
+    assert result["assessment"] == "unavailable"
+    assert "unsupported_commitment" in result["review_reasons"]
+
+
+def test_policy_constrained_refund(monkeypatch):
+    from src.services import inference
+    monkeypatch.setattr(inference, "complete", Mock(return_value="We will refund you!"))
+    model = inference.LiveModel()
+    model.specialist, model.preferences, model.draft_model = "refund", "", "test"
+    draft = model.generate_response("Test", "Refund", "refund",
+                                   "[bill_003] Policy\n  Approval required.\n")
+    assert draft == "Approval required."
+
+
+def test_local_never_sends_cloud_key(monkeypatch):
+    from src.services import inference
+    monkeypatch.setenv("AI_PROVIDER", "mlx")
+    result = Mock()
+    result.json.return_value = {"choices":[{"message":{"content":"billing"}}]}
+    request = Mock(return_value=result)
+    monkeypatch.setattr(inference.httpx, "post", request)
+    assert inference.LiveModel().classify_email("Login error", "Forgot password") == "account"
+    assert request.call_args.args[0].startswith("http://127.0.0.1:")
+    assert not request.call_args.kwargs["headers"]

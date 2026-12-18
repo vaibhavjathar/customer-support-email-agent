@@ -11,8 +11,8 @@ input,textarea,select{margin-top:5px;font:inherit;width:100%;padding:12px;border
 textarea{min-height:140px;resize:vertical}button{padding:12px 18px;background:#08685a;color:white;border:0;border-radius:9px;cursor:pointer;font:inherit}
 button:disabled{opacity:.55}#reject{background:#873e35}#status{display:inline-block;padding:5px 12px;background:#fff2cf;color:#694413;border-radius:20px;font-weight:600}
 #detail{white-space:pre-line;overflow-wrap:anywhere;font-size:14px}a{color:#08685a}@media(max-width:730px){section{grid-template-columns:1fr}}
-</style><header><b>Support desk</b><span>Offline demo · Drafts only</span></header>
-<main><h1>Email review</h1><p>Try a sample request. The local simulator uses fixed responses and never sends email.</p>
+</style><header><b>Support desk</b><span>Connecting · Drafts only</span></header>
+<main><h1>Email review</h1><p>Try a sample or write a request. Drafts are never sent.</p>
 <section><article><h2>Incoming request</h2>
 <label>Scenario<select id="scenario"><option>Refund</option><option>Billing</option><option>Technical</option></select></label>
 <label>Subject<input id="subject" value="Refund request"></label>
@@ -21,17 +21,20 @@ button:disabled{opacity:.55}#reject{background:#873e35}#status{display:inline-bl
 <article><h2>Draft and evidence</h2><span id="status" role="status">Ready</span>
 <label>Response<textarea id="draft" placeholder="The draft will appear here" readonly></textarea></label>
 <div id="actions" hidden><button id="approve">Approve draft</button> <button id="reject">Reject</button></div>
-<p id="detail"></p></article></section>
+<p id="detail"></p><small id="usage"></small></article></section>
 <a href="http://127.0.0.1:8000/docs">Explore the API</a></main>
 <script>
 const el=id=>document.getElementById(id);
+fetch('http://127.0.0.1:8000/health').then(r=>r.json()).then(h=>{
+ document.querySelector('header span').textContent=({mlx:'Local AI · Qwen 2.5',groq:'Cloud AI · Sends content to Groq',simulation:'Simulated responses'})[h.provider]+' · Drafts only'
+}).catch(()=>document.querySelector('header span').textContent='API offline');
 let key;
 el('scenario').onchange=()=>{const i=el('scenario').selectedIndex;
  el('subject').value=['Refund request','Invoice question','Login error'][i];
  el('body').value=['Can I get a refund for my recent purchase?','How can I update my payment method?','How do I reset my password?'][i]};
 async function submit(decision){
  const buttons=document.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
- el('status').textContent='Processing…';
+ el('status').textContent='Processing…';if(!decision){el('draft').value='';el('detail').textContent='';}
  try{
  const path=decision?'/jobs/'+key+'/review':'/process-email';
  const data=decision?{decision,edited_response:el('draft').value}:{email_from:'client@example.org',email_to:'help@example.org',email_subject:el('subject').value,email_body:el('body').value};
@@ -40,8 +43,10 @@ async function submit(decision){
  const item=await res.json(),r=item.result||item;key=r.email_id;
  el('status').textContent=item.status==='rejected'?'Rejected':r.requires_human_review?'Needs review':decision?'Approved':'Completed';
  el('draft').value=r.generated_response;el('draft').readOnly=!r.requires_human_review;el('actions').hidden=!r.requires_human_review;
- el('detail').textContent=['Specialist · '+r.specialist,'Evidence · '+((r.retrieved_knowledge||[]).join(', ')||'None found'),'Checks · '+((r.review_reasons||[]).join(', ')||'No flags'),'Workflow · '+r.processing_steps.join(' → ')].join('\n\n');
- }catch(e){el('status').textContent='Request failed · '+e.message;el('actions').hidden=true}
+ el('detail').textContent=[r.errors?.length?'Processing failed. Check the model server before retrying.':'Model · '+(r.assessment==='rules_only'?'Rules / demo':r.selected_model),'Evaluator · '+r.assessment,'Specialist · '+r.specialist,'Evidence · '+((r.retrieved_knowledge||[]).map((t,i)=>t+' ['+r.source_ids[i]+']').join(', ')||'None found'),'Checks · '+((r.review_reasons||[]).join(', ')||'No flags'),'Workflow · '+r.processing_steps.join(' → ')].join('\n\n');
+ fetch('http://127.0.0.1:8000/api/v1/ops/usage',{headers:{'X-API-Key':'demo-access','X-Review-Token':'demo-review'}})
+ .then(res=>res.json()).then(summary=>{el('usage').textContent=Object.entries(summary).map(([name,u])=>name+' · '+u.calls+' calls · '+u.input_tokens+' in / '+u.output_tokens+' out'+(u.estimated_usd==null?'':' · $'+u.estimated_usd.toFixed(4))).join(' | ')});
+ }catch(e){el('status').textContent='Request failed · '+e.message;if(!decision)el('actions').hidden=true}
  finally{buttons.forEach(b=>b.disabled=false)}
 }
 el('create').onclick=()=>submit();el('approve').onclick=()=>submit('approve');el('reject').onclick=()=>submit('reject');

@@ -32,6 +32,7 @@ class AgentState(TypedDict):
     previous_draft: NotRequired[str]
     knowledge_context: NotRequired[str]
     preferences: NotRequired[str]
+    assessment: NotRequired[str]
     specialist: NotRequired[str]
     selected_model: NotRequired[str]
     review_reasons: NotRequired[list[str]]

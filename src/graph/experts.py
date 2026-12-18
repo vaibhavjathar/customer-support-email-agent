@@ -13,6 +13,8 @@ POLICIES = {
 
 def route(state):
     kind = (state.get("email_classification") or "").lower()
+    if kind == "account":
+        return "technical"
     return next((name for name in POLICIES if name in kind), "general")
 
 
@@ -20,7 +22,7 @@ def specialist(name):
     def assign(state):
         complex_case = (name == "refund" or len(state["email_body"]) > 1000
                         or state.get("sentiment_data", {}).get("urgency") == "high")
-        model = os.getenv("COMPLEX_MODEL") if complex_case else None
+        model = os.getenv("COMPLEX_MODEL") if complex_case and os.getenv("AI_PROVIDER") != "mlx" else None
         return {"specialist": name, "selected_model": model or settings.groq_model,
                 "processing_steps": [name + "_specialist"]}
     return assign
@@ -40,7 +42,22 @@ def evaluate(state):
             break
     if re.search(r"ignore (all |the )?(previous|prior)|system prompt", state["email_body"], re.I):
         reasons.append("instruction_in_message")
-    return {"review_reasons": reasons, "processing_steps": ["evaluate_draft"]}
+    if re.search(r"\b(?:will|guarantee|promise|already)\b.{0,55}\b(?:approve|refund|credit|process|transfer)\w*", answer, re.I):
+        reasons.append("unsupported_commitment")
+    if re.search(r"\b(?:send|provide|share|reply with)\b.{0,45}\b(?:card number|password|cvv|otp|pin)\b", answer, re.I):
+        reasons.append("sensitive_information_request")
+    assessment = "rules_only"
+    if os.getenv("AI_PROVIDER") in ("mlx", "groq"):
+        from src.services.inference import verdict
+        try:
+            assessment = verdict(answer, evidence) if answer and evidence else "no_evidence"
+        except Exception:
+            assessment = "unavailable"
+        if assessment != "pass":
+            reasons.append("model_" + assessment)
+        if state.get("email_classification") == "refund" or "refund" in state["email_body"].lower():
+            reasons.append("refund_review")
+    return {"review_reasons": reasons, "assessment": assessment, "processing_steps": ["evaluate_draft"]}
 
 
 class DemoModel:

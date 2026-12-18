@@ -217,7 +217,7 @@ class KnowledgeService:
 
         formatted = "Relevant Knowledge Base Articles:\n"
         for article in articles:
-            formatted += f"\n- {article['title']}\n  {article['content'][:250]}...\n"
+            formatted += f"\n- [{article['id']}] {article['title']}\n  {article['content'][:600]}\n"
 
         return formatted
 

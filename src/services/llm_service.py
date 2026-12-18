@@ -95,6 +95,9 @@ class LLMService:
         if os.getenv("DEMO_MODE") == "1" and settings.environment == "development":
             from src.graph.experts import DemoModel
             return DemoModel()
+        if os.getenv("AI_PROVIDER") in ("mlx", "groq"):
+            from src.services.inference import LiveModel
+            return LiveModel()
         return super().__new__(cls)
 
     def __init__(self):

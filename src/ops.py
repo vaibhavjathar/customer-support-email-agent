@@ -21,6 +21,26 @@ lock = Lock()
 failures, until = 0, 0
 
 
+totals = {}
+
+
+def record_usage(span, model, inputs, outputs):
+    global failures
+    span.set_attribute("input_tokens", inputs)
+    span.set_attribute("output_tokens", outputs)
+    with lock:
+        failures = 0
+        row = totals.setdefault(model, dict(calls=0, input_tokens=0, output_tokens=0))
+        row["calls"] += 1
+        row["input_tokens"] += inputs
+        row["output_tokens"] += outputs
+        prices = json.loads(os.getenv("MODEL_USD_PER_MILLION", "{}")).get(model)
+        if prices and len(prices) == 2:
+            cost = (inputs * prices[0] + outputs * prices[1]) / 1e6
+            row["estimated_usd"] = row.get("estimated_usd", 0) + cost
+            span.set_attribute("estimated_usd", cost)
+
+
 class Usage(BaseCallbackHandler):
     def on_llm_end(self, response, **kwargs):
         global failures

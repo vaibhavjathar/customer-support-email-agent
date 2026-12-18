@@ -45,7 +45,7 @@ def generate_response_node(state: AgentState) -> Dict[str, Any]:
     except Exception as e:
         logger.error(f"Error generating response: {str(e)}")
         return {
-            "generated_response": "Unable to generate response at this time. Please contact support.",
+            "generated_response": "",
             "confidence_score": 0.3,
             "processing_steps": ["generate_response"],
             "errors": [f"Response generation error: {str(e)}"],
