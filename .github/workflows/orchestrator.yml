@@ -42,3 +42,14 @@ jobs:
           curl --fail --retry 8 --retry-all-errors --max-time 5 --retry-delay 2 http://localhost:8000/health
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/v1/emails)" = 401
           curl --fail -H "X-API-Key: ci_only" http://localhost:8000/api/v1/emails
+      - name: Exercise the browser and API together
+        run: |
+          pip install playwright
+          playwright install chromium
+          python demo.py backend &
+          api=$!
+          python demo.py frontend &
+          ui=$!
+          trap 'kill "$api" "$ui"' EXIT
+          curl -fsS --retry 12 --retry-all-errors --retry-delay 2 http://127.0.0.1:8000/health
+          python tests/browser_flow.py

@@ -44,7 +44,8 @@ def retrieve_knowledge_node(state: AgentState) -> Dict[str, Any]:
 
         logger.info(f"Generated {len(queries)} knowledge queries for RAG search")
 
-        articles = knowledge_service.hybrid_search(queries, state.get("email_classification"))
+        category = state.get("email_classification")
+        articles = knowledge_service.hybrid_search(queries, "billing" if category == "refund" else category)
         retrieved_titles = [article["title"] for article in articles]
         return {
             "retrieved_knowledge": retrieved_titles,
