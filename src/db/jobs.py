@@ -1,0 +1,97 @@
+"""Short database transactions around slow, retryable model calls."""
+import hashlib
+import json
+import time
+from uuid import uuid4
+
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+
+from src.db.database import SessionLocal
+from src.db.models import EmailJob, EmailRecord
+from src.schemas.email import EmailResponse
+
+
+class KeyConflict(Exception):
+    pass
+
+
+class Jobs:
+    def __init__(self, sessions=SessionLocal, clock=time.time):
+        self.sessions = sessions
+        self.clock = clock
+
+    def submit(self, payload, key=None):
+        raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        digest = hashlib.sha256(raw).hexdigest()
+        job_id = hashlib.sha256(key.encode()).hexdigest() if key else str(uuid4())
+        try:
+            with self.sessions.begin() as db:
+                db.add(EmailJob(id=job_id, fingerprint=digest, payload=payload))
+        except IntegrityError:
+            with self.sessions() as db:
+                existing = db.get(EmailJob, job_id)
+                if existing is None:
+                    raise
+                if existing.fingerprint != digest:
+                    raise KeyConflict from None
+        return job_id
+
+    def read(self, job_id):
+        with self.sessions() as db:
+            job = db.get(EmailJob, job_id)
+            if job:
+                return dict(id=job.id, status=job.status, result=job.result)
+
+    def run_one(self, graph, job_id=None):
+        now = self.clock()
+        owner = str(uuid4())
+        ready = (EmailJob.status.in_(["queued", "running"]),
+                 EmailJob.available_at <= now)
+        with self.sessions.begin() as db:
+            if job_id is None:
+                job_id = db.scalar(select(EmailJob.id).where(*ready)
+                                   .order_by(EmailJob.created_at).limit(1))
+            if not job_id:
+                return False
+            claim = db.execute(update(EmailJob).where(EmailJob.id == job_id, *ready)
+                               .values(owner=owner, status="running",
+                                       available_at=now + 600,
+                                       attempts=EmailJob.attempts + 1))
+            if not claim.rowcount:
+                return False
+            job = db.get(EmailJob, job_id)
+            payload, attempt = job.payload, job.attempts
+
+        owned = (EmailJob.id == job_id, EmailJob.owner == owner)
+        try:
+            if attempt > 3:
+                raise RuntimeError("Lease expired after final attempt")
+            state = graph.invoke(dict(payload))
+            response = EmailResponse.model_validate({
+                **state, "email_id": job_id,
+                "email_subject": "Re: " + payload["email_subject"],
+                "generated_response": state.get("generated_response") or "",
+                "requires_human_review": bool(state.get("requires_human_review")
+                                              or state.get("errors")
+                                              or not state.get("generated_response")),
+            })
+        except Exception:
+            with self.sessions.begin() as db:
+                db.execute(update(EmailJob).where(*owned).values(
+                    status="failed" if attempt >= 3 else "queued",
+                    available_at=self.clock() + 2 ** min(attempt, 3), owner=None))
+            raise
+
+        with self.sessions.begin() as db:
+            saved = db.execute(update(EmailJob).where(*owned).values(
+                status="review" if response.requires_human_review else "completed",
+                result=response.model_dump(mode="json"), owner=None))
+            if saved.rowcount:
+                db.add(EmailRecord(
+                    id=job_id, email_from=payload["email_from"],
+                    email_subject=payload["email_subject"], email_body=payload["email_body"],
+                    classification=response.email_classification,
+                    generated_response=response.generated_response,
+                    requires_human_review=response.requires_human_review))
+        return True

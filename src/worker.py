@@ -1,0 +1,24 @@
+"""Run with python -m src.worker alongside the API."""
+import logging
+import time
+
+from src.db.database import Base, engine
+from src.db.jobs import Jobs
+from src.graph import build_email_support_graph
+
+
+def main():
+    Base.metadata.create_all(engine)
+    jobs = Jobs()
+    graph = build_email_support_graph()
+    while True:
+        try:
+            if jobs.run_one(graph):
+                continue
+        except Exception as exc:
+            logging.error("Job processing error: %s", type(exc).__name__)
+        time.sleep(1)
+
+
+if __name__ == "__main__":
+    main()
