@@ -132,3 +132,15 @@ class Jobs:
         with self.sessions() as db:
             return dict(db.execute(select(EmailJob.status, func.count())
                                    .group_by(EmailJob.status)).all())
+
+    def approved_context(self, job_id, payload):
+        with self.sessions() as db:
+            job = db.get(EmailJob, job_id)
+            if not job or job.status != "completed":
+                return None
+            if (job.result.get("processing_steps") or [])[-1:] != ["approve"]:
+                return None
+            for field in ("email_from", "email_to", "customer_id"):
+                if job.payload.get(field) != payload.get(field):
+                    return None
+            return job.result["generated_response"][:1500]

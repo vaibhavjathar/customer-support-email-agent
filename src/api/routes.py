@@ -1,12 +1,14 @@
 """Email processing and durable job status."""
 import logging
+from email import policy
+from email.parser import BytesParser
 import os
 import secrets
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import Body, APIRouter, Depends, Header, HTTPException, Query
 
 from src.db.jobs import Jobs, KeyConflict
 from src.graph import build_email_support_graph
@@ -14,6 +16,8 @@ from src.schemas.email import EmailRequest, EmailResponse
 from src.services.db_service import DBService
 
 logger = logging.getLogger(__name__)
+
+
 def require_access(x_api_key: str = Header("")):
     expected = os.getenv("ORCHESTRATOR_API_KEY")
     if expected and not secrets.compare_digest(expected.encode(), x_api_key.encode()):
@@ -33,10 +37,23 @@ def database():
         service.close()
 
 
-def enqueue(request: EmailRequest, idempotency_key: str | None = Header(
+def require_integration():
+    if not os.getenv("ORCHESTRATOR_API_KEY"):
+        raise HTTPException(403, "Configure authenticated intake first")
+
+
+def enqueue(request: EmailRequest, previous_job: str | None = Header(None, max_length=64),
+            idempotency_key: str | None = Header(
         None, min_length=1, max_length=256)):
+    payload = request.model_dump()
+    if previous_job:
+        require_integration()
+        previous = jobs.approved_context(previous_job, payload)
+        if not previous:
+            raise HTTPException(422, "No matching approved history")
+        payload["previous_draft"] = previous
     try:
-        return jobs.submit(request.model_dump(), idempotency_key)
+        return jobs.submit(payload, idempotency_key)
     except KeyConflict:
         raise HTTPException(409, "Key already used with different content") from None
 
@@ -146,3 +163,24 @@ def review(job_id: str, body: Decision):
 @router.get("/ops/queue", dependencies=[Depends(require_reviewer)])
 def queue_counts():
     return jobs.counts()
+
+
+@router.post("/imports/eml", status_code=202, dependencies=[Depends(require_integration)])
+def import_email(raw: bytes = Body(media_type="message/rfc822", max_length=524288),
+                 idempotency_key: str = Header(min_length=1, max_length=256)):
+    """Import one plaintext email from a trusted mail adapter."""
+    try:
+        msg = BytesParser(policy=policy.default).parsebytes(raw)
+        part = msg.get_body(preferencelist=("plain",))
+        if not part or not msg["From"] or not msg["To"]:
+            raise ValueError
+        body = part.get_content()
+        if not body.strip():
+            raise ValueError
+        request = EmailRequest(email_from=msg["From"].addresses[0].addr_spec,
+                               email_to=msg["To"].addresses[0].addr_spec,
+                               email_subject=str(msg["Subject"] or ""),
+                               email_body=body)
+    except (ValueError, IndexError, AttributeError, UnicodeError, LookupError):
+        raise HTTPException(422, "Expected From, To and a plain text message") from None
+    return {"id": enqueue(request, None, idempotency_key)}

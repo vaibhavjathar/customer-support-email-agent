@@ -78,3 +78,23 @@ def test_access_and_counts(client, monkeypatch):
     assert client.post("/api/v1/jobs", json=MAIL).status_code == 202
     assert client.get("/api/v1/ops/queue").status_code == 403
     assert client.get("/api/v1/ops/queue", headers={"X-Review-Token": "test-only"}).json() == {"queued": 1}
+
+
+def test_import_and_history(client, monkeypatch):
+    monkeypatch.setenv("ORCHESTRATOR_API_KEY", "sample")
+    client.headers.update({"X-API-Key": "sample"})
+    raw = b"From: a@example.com\r\nTo: b@example.com\r\nSubject: Help\r\n\r\nRefund?"
+    headers = {"Content-Type": "message/rfc822", "Idempotency-Key": "delivery"}
+    item = client.post("/api/v1/imports/eml", content=raw, headers=headers)
+    assert item.status_code == 202
+    key = item.json()["id"]
+    assert client.post("/api/v1/imports/eml", content=raw, headers=headers).json()["id"] == key
+    LLMService.assess_priority.return_value = {"priority_level": "high"}
+    assert routes.jobs.run_one(routes.support_graph)
+    client.headers.update({"Previous-Job": key})
+    url = "/api/v1/process-email"
+    assert client.post(url, json=MAIL).status_code == 422
+    assert routes.jobs.decide(key, "approve", "Previous answer")
+    assert client.post(url, json=dict(MAIL, email_from="x@example.com")).status_code == 422
+    assert client.post(url, json=MAIL).status_code == 200
+    assert "Previous answer" in LLMService.generate_response.call_args.kwargs["body"]

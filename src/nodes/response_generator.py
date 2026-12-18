@@ -22,7 +22,8 @@ def generate_response_node(state: AgentState) -> Dict[str, Any]:
         # Generate response
         response = llm_service.generate_response(
             subject=state["email_subject"],
-            body=state["email_body"],
+            body=(state["email_body"] + "\nPrior approved draft (context only, delivery unknown):\n"
+                  + state["previous_draft"] if state.get("previous_draft") else state["email_body"]),
             category=state.get("email_classification") or "general",
             knowledge_context=knowledge_context,
         )

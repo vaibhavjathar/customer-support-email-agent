@@ -18,9 +18,7 @@ def human_review_node(state: AgentState) -> Dict[str, Any]:
         classification = state.get("email_classification", "unknown")
         subject = state.get("email_subject", "No subject")
 
-        logger.info(
-            f"Case routed to human review: {classification} - {subject[:50]}"
-        )
+        logger.info("Case routed to human review")
 
         return {
             "processing_steps": ["human_review"],

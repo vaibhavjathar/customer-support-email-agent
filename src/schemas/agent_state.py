@@ -29,6 +29,7 @@ class AgentState(TypedDict):
     # Processing state
     email_classification: NotRequired[Optional[str]]
     retrieved_knowledge: NotRequired[Annotated[list[str], _add_list]]
+    previous_draft: NotRequired[str]
     knowledge_context: NotRequired[str]
     source_ids: NotRequired[list[str]]
     sentiment_data: NotRequired[dict]
