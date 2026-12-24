@@ -62,7 +62,7 @@ app.include_router(router)
 async def root():
     """Root endpoint."""
     return {
-        "message": "Customer Support Email Agent API",
+        "message": f"{settings.api_title} API",
         "version": settings.api_version,
         "docs": "/docs",
     }

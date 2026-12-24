@@ -1,1 +1,1 @@
-"""Test suite for Customer Support Email Agent."""
+"""Test suite for Enterprise AI Support Orchestrator."""

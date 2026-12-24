@@ -1,4 +1,4 @@
-# Operating the email orchestrator
+# Operating the Enterprise AI Support Orchestrator
 
 This is a single-organization draft service. It never delivers messages. Give the API key only to trusted backend clients. Each client with this key can read all stored emails. A reviewer also needs a separate token. Keep it out of browser bundles.
 

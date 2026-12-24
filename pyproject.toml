@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "customer-support-email-agent"
 version = "0.1.0"
-description = "LangGraph-based Customer Support Email Agent"
+description = "LangGraph-based Enterprise AI Support Orchestrator"
 requires-python = ">=3.12"
 authors = [
     {name = "Your Name", email = "your.email@example.com"},

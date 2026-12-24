@@ -1,4 +1,4 @@
-# Customer Support Email Agent - Workflow Guide
+# Enterprise AI Support Orchestrator - Workflow Guide
 
 ## Business Flow (Implemented)
 

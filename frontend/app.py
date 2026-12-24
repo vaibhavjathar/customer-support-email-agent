@@ -1,4 +1,4 @@
-"""Streamlit Frontend for Customer Support Email Agent - Premium SaaS UI."""
+"""Streamlit Frontend for Enterprise AI Support Orchestrator - Premium SaaS UI."""
 import streamlit as st
 import requests
 import json
@@ -9,7 +9,7 @@ from typing import Optional
 
 # Configure page layout
 st.set_page_config(
-    page_title="Customer Support Email Agent",
+    page_title="Enterprise AI Support Orchestrator",
     page_icon="✉️",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -849,7 +849,7 @@ def page_inbox():
 def page_api_reference():
     """Page 3: API Reference Documentation."""
     st.header("🔌 API Reference")
-    st.markdown("Complete documentation for the Customer Support Email Agent API.")
+    st.markdown("Complete documentation for the Enterprise AI Support Orchestrator API.")
 
     # Interactive Docs Section
     st.info(
@@ -1065,7 +1065,7 @@ def main():
         width=80,
     )
 
-    st.sidebar.title("Support Agent")
+    st.sidebar.title("Enterprise AI Support Orchestrator")
     st.sidebar.markdown("**Premium Command Center**")
     st.sidebar.markdown("---")
 

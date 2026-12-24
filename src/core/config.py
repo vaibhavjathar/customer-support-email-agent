@@ -6,7 +6,7 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     # API Configuration
-    api_title: str = "Customer Support Email Agent"
+    api_title: str = "Enterprise AI Support Orchestrator"
     api_version: str = "0.1.0"
     debug: bool = False
 

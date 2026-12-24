@@ -1,10 +1,10 @@
-# Customer Support Email Agent
+# Enterprise AI Support Orchestrator
 
 [Start the local demo and configure integrations](RUNBOOK.md)
 
-**[Email orchestrator setup and operations](ORCHESTRATOR.md)** covers the API image, worker, database, review workflow, authentication, tests and limits. Use `requirements-api.txt` for this deployment. The sections below describe the original interactive project.
+**[Enterprise AI Support Orchestrator setup and operations](ORCHESTRATOR.md)** covers the API image, worker, database, review workflow, authentication, tests and limits. Use `requirements-api.txt` for this deployment. The sections below describe the original interactive project.
 
-A **LangGraph-based Customer Support Email Agent** built with FastAPI, LangChain, and Groq. This agent intelligently processes incoming customer support emails, analyzes sentiment, retrieves relevant knowledge base articles, and generates context-aware, professional responses.
+The **Enterprise AI Support Orchestrator** uses FastAPI and LangGraph to draft replies from retrieved policy excerpts. Reviewers can edit, approve or reject drafts. The service does not send email.
 
 ## 🎯 Features
 

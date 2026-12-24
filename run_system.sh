@@ -3,7 +3,7 @@
 
 set -e
 
-echo "🚀 Customer Support Email Agent - Quick Start"
+echo "🚀 Enterprise AI Support Orchestrator - Quick Start"
 echo "=============================================="
 echo ""
 

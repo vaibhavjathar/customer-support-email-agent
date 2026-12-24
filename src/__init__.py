@@ -1,1 +1,1 @@
-"""Customer Support Email Agent - Main package."""
+"""Enterprise AI Support Orchestrator - Main package."""

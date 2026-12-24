@@ -1,6 +1,6 @@
-# Customer Support Email Agent - Streamlit Frontend
+# Enterprise AI Support Orchestrator - Streamlit Frontend
 
-A beautiful, interactive web interface for testing the Customer Support Email Agent.
+A beautiful, interactive web interface for testing the Enterprise AI Support Orchestrator.
 
 ## Features
 
